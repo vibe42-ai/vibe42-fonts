@@ -102,8 +102,8 @@ def leg(xa, ya, xb, yb, wa, wb): return poly((xa-wa, ya), (xa+wa, ya), (xb+wb, y
 def half_width(dx, dy, w): return w*math.hypot(dx, dy)/abs(dy)/2
 
 # 单字左右留白修正（常规左、常规右、粗体左、粗体右），按 8 款成熟字体的留白规律校准；窄体按比例减小
-SPACING = {'a': (3, 20, 9, 2), 'c': (4, 3, -1, 4), 'e': (2, 1, -2, 1), 'f': (17, 60, -4, 22), 'g': (15, 21, 12, 24), 'k': (-2, 16, 1, -1), 'l': (-5, 23, -10, 0), 'r': (0, 13, 0, -7), 's': (4, 0, 7, 3), 't': (9, 60, -13, 35), 'v': (11, 12, -1, -2), 'w': (14, 15, 4, 4), 'x': (9, 20, -13, -3), 'y': (14, 11, 6, -6), 'z': (10, 12, 9, 10),
-           'A': (9, 9, 6, 7), 'B': (0, 8, 0, 6), 'C': (2, 9, 1, -6), 'D': (0, 2, 0, 3), 'E': (0, 34, 0, 26), 'F': (0, 16, 0, 12), 'G': (1, -49, 1, -48), 'J': (12, -4, 7, -7), 'K': (0, 7, 0, 0), 'L': (0, 11, 0, 7), 'O': (0, -7, 0, -8), 'P': (0, 10, 0, 3), 'Q': (1, -41, 0, -60), 'R': (0, -4, 0, -20), 'S': (7, -3, 8, -2), 'T': (1, 1, -5, -5), 'V': (8, 8, 4, 4), 'W': (9, 8, 7, 7), 'X': (9, 10, 4, 7), 'Z': (9, 10, 9, 3)}
+SPACING = {'a': (3, 20, 9, 2), 'c': (4, 3, -1, 4), 'e': (2, 1, -2, 1), 'f': (17, 60, -4, 22), 'g': (15, 21, 12, 24), 'k': (-2, 16, 1, -1), 'l': (-5, 23, -10, 0), 'r': (0, 13, 0, -7), 's': (-1, 3, 3, 6), 't': (9, 60, -13, 35), 'v': (11, 12, -1, -2), 'w': (14, 15, 4, 4), 'x': (9, 20, -13, -3), 'y': (14, 11, 6, -6), 'z': (10, 12, 9, 10),
+           'A': (9, 9, 6, 7), 'B': (0, 8, 0, 6), 'C': (2, 9, 1, -6), 'D': (0, 2, 0, 3), 'E': (0, 34, 0, 26), 'F': (0, 16, 0, 12), 'G': (1, -49, 1, -48), 'J': (12, -4, 7, -7), 'K': (0, 7, 0, 0), 'L': (0, 11, 0, 7), 'O': (0, -7, 0, -8), 'P': (0, 10, 0, 3), 'Q': (1, -41, 0, -60), 'R': (0, -4, 0, -20), 'S': (-1, 1, -2, 1), 'T': (1, 1, -5, -5), 'V': (8, 8, 4, 4), 'W': (9, 8, 7, 7), 'X': (9, 10, 4, 7), 'Z': (9, 10, 9, 3)}
 
 def polygons(shape):
     out = []
@@ -143,8 +143,9 @@ class Master:
         y = s.tip(Ht, o, h, arm); x = W-v*.55; up = [(x, y, -s.tx, 1), (W*.515, Ht+o-h/2, -1, 0), (v/2, Ht*.5, 0, -1)]; lo = [(v/2, Ht*.5, 0, -1), (W*.515, -o+h/2, 1, 0), (x-tuck[0]*W, Ht-y+tuck[1]*Ht, s.tx-tuck[2], 1)]
         return stroke(up+lo[1:] if parts == (1, 1) else up if parts[0] else lo, v, h, s.k+.01, cut0=0 if parts[0] else None, cut1=0 if parts[1] else None)
     def ess(s, W, Ht, v, h, o, arm, tuck=(0, 0, 0)):
-        y = s.tip(Ht, o, h, arm); f = 1.04+max(s.dw, 0)*.0009; sp = .235+KVO*1.4; ks, kn = .84, .66+KVO*.6
-        return stroke([(W*.965-v*.53, y, -s.tx, 1), (W*.500, Ht+o-h/2, -1, 0), (W*.018+v*.5, Ht*.738, 0, -1, 1., kn), (W*.5, Ht*.503, 1, -sp, f, ks), (W-v*.5, Ht*.265, 0, -1, 1., kn), (W*.490, -o+h/2, -1, 0), (v*.53+tuck[0]*W, Ht-y+Ht*(.006+tuck[1]), tuck[2]-s.tx, 1)], v, h, .60, cut0=0, cut1=0)
+        # 上半圆比下半窄一圈、两端走得比 c 更竖，重心才落在正中；否则整个字会向左倒
+        t = min(max(s.dw, 0)/64, 1); y = s.tip(Ht, o, h, arm*(1-.08*t)); f = 1.04+max(s.dw, 0)*.0009; sp = .215+KVO*1.4; ks, kn = .84, .66+KVO*.6; tx = s.tx*.45
+        return stroke([(W*.978-v*.53, y, -tx, 1), (W*.500, Ht+o-h/2, -1, 0), (W*.065+v*.5, Ht*.738, 0, -1, 1., kn), (W*.5, Ht*.503, 1, -sp, f, ks), (W-v*.5, Ht*.265, 0, -1, 1., kn), (W*.490, -o+h/2, -1, 0), (v*.53+tuck[0]*W, Ht-y+Ht*(.006+tuck[1]), tuck[2]-tx, 1)], v, h, .60, cut0=0, cut1=0)
     def kay(s, stem, v0, xt, Ht, y0, tj, xl, dv):
         m0 = (xt-v0)/(Ht-y0); hw = half_width(xt-v0, Ht-y0, dv); y0 = max(y0, (hw+2)/m0+4); m = (xt-v0)/(Ht-y0); hw = half_width(xt-v0, Ht-y0, dv); x0 = v0-2
         arm = poly((x0, y0+(x0-hw-v0)/m), (xt+hw, Ht), (xt-hw, Ht), (x0, y0+(x0+hw-v0)/m)); yj = y0+(Ht-y0)*tj; xj = v0+m*(yj-y0); n = (xj-xl)/yj; wl = half_width(xj-xl, yj, dv*1.02)
@@ -168,7 +169,7 @@ class Master:
         aw = 444*w*.991+dw*.7-bd*.02; ax = aw-v/2; bh = h*(.93-bt*.0024); vl = v*(1-bt*.0014); ha = h*(1-bt*.0009); yb = XH*(.588+max(dw, 0)*.0002)
         add("a", U(stroke([(v*.58, s.tip(XH, OV, ha, .118), s.tx*.85, 1), (aw*.50, top-ha/2, 1, 0), (ax, top-ha/2-.273*XH, 0, -1), (ax, base+ry, 0, -1), (ax+rx, base, 1, 0), (aw+arm(12), base, 1, 0)], v, ha, .60, cut0=0),
             stroke([(ax, yb-bh/2, -1, 0), (aw*.50, yb-bh/2, -1, 0), (vl/2, XH*.272, 0, -1), (aw*.40, bot+bh/2, 1, 0), (ax, XH*.215, .72, 1)], vl, bh, k)), sr-6, 16)
-        sw = 420*w+dw*.7+bd*.25; add("s", s.ess(sw, XH, v*(.97+bd*.0003), h*(.98-bt*.0011), OV, .108, (.04, .03, .20)), sr-10, sr-10)
+        sw = 420*w+dw*.7+bd*.25; add("s", s.ess(sw, XH, v*(.97+bd*.0003), h*(.98-bt*.0011), OV, .140, (.01, .02, .14)), sr-10, sr-10)
         bar = lambda x0, x1: rect(x0, XH-h*.94, x1, XH); te = v+arm(52); add("t", U(stroke([(fx, XH+132, 0, -1), (fx, base+ry, 0, -1), (fx+rx, base, 1, 0), (te, base, 1, 0)], v, h, rk), bar(-80*w, te-6)), 20, 18)
         fe = v+arm(56); fy = ASC-h/2; add("f", U(stroke([(fx, 0, 0, 1), (fx, fy-ry, 0, 1), (fx+rx, fy, 1, 0), (fe, fy, 1, 0)], v, h, rk), bar(-80*w, fe-8)), 20, 10)
         add("l", stroke([(fx, ASC, 0, -1), (fx, base+ry, 0, -1), (fx+rx, base, 1, 0), (v+arm(30), base, 1, 0)], v, h, rk), ss, 20)
@@ -194,7 +195,7 @@ class Master:
         dd = 606*w+dw*.6-bd*.44; add("D", U(cs(), s.dbowl(V*.5, 0, dd, c, V, H)), SS, sr+2); pw = 516*w+dw*.6; add("P", U(cs(), s.dbowl(V*.5, c*.405, pw, c, V, H)), SS, 28)
         rb = c*.435; hB = H*(1-bd*.0011); add("R", U(cs(), s.dbowl(V*.5, rb, pw, c, V, H), diag(pw*.52, rb+H*.4, pw*.96-bd*.38, 0, V*(1-bd*.0005))), SS, 18); add("B", U(cs(), s.dbowl(V*.5, c*.515-hB*.5, pw-20, c, V*(1-bd*.0005), hB), s.dbowl(V*.5, 0, pw+14, c*.515+hB*.5, V*(1-bd*.0005), hB)), SS, sr-2)
         jw = 384*w+80*max(0, 1-w)+dw*.3+max(dw, 0)*.35; jr = (jw-V*1.03)/2; add("J", stroke([(jw-V/2, c, 0, -1), (jw-V/2, -OC+H/2+c*.205, 0, -1), (jw-V/2-jr, -OC+H/2, -1, 0), (V*.53, c-s.tip(c, OC, H, .125), -s.tx*.7, 1)], V, H, .60, cut1=0), 22, SS)
-        uw = 534*w+dw*.6; add("U", stroke([(V/2, c, 0, -1), (V/2, c*.315, 0, -1), (uw/2, -OC+H/2, 1, 0), (uw-V/2, c*.315, 0, 1), (uw-V/2, c, 0, 1)], V, H, .60), SS-4, SS-4); add("S", s.ess(526*w+dw*.75, c, V*.98, H*(1-max(dw, 0)*.0006), OC, .125), sr-4, sr-4)
+        uw = 534*w+dw*.6; add("U", stroke([(V/2, c, 0, -1), (V/2, c*.315, 0, -1), (uw/2, -OC+H/2, 1, 0), (uw-V/2, c*.315, 0, 1), (uw-V/2, c, 0, 1)], V, H, .60), SS-4, SS-4); add("S", s.ess(526*w+dw*.75, c, V*.98, H*(1-max(dw, 0)*.0006), OC, .160), sr-4, sr-4)
         DV = V*(.985-bd*.0008); A2 = DV*.53; av = 626*w+dw*.8; ay = c*.245; sA = (av/2-A2)/c; add("A", U(diag(A2, 0, av/2, c, DV), diag(av-A2, 0, av/2, c, DV), rect(A2+sA*ay, ay, av-A2-sA*ay, ay+H*.92)), sd-3, sd-3); s.A = (A2, av, ay, DV)
         add("V", U(diag(A2, c, av/2, 0, DV), diag(av-A2, c, av/2, 0, DV)), sd-3, sd-3); WW = 930*w+dw*1.2-bd*.7; b1, b2, DW = WW*.263, WW*.737, DV*.94; wo, wi = half_width(b1-A2, c, DW), half_width(WW/2-b1, c, DW); wm = (wo+wi)/2; add("W", U(leg(A2, c, b1, 0, wo, wm), leg(WW/2, c, b1, 0, wi, wm), leg(WW/2, c, b2, 0, wi, wm), leg(WW-A2, c, b2, 0, wo, wm)), sd+2, sd+2)
         mm = 668*w+dw*.9+bd*.5; MV = V*.97; ma = max(MV*.60, half_width(mm/2-MV*.6, c, DV*(.92-bd*.0003))); add("M", U(rect(0, 0, MV, c), rect(mm-MV, 0, mm, c), diag(ma, c, mm/2, 0, DV*(.92-bd*.0003)), diag(mm-ma, c, mm/2, 0, DV*(.92-bd*.0003))), SS, SS)
@@ -245,7 +246,7 @@ class Master:
         g2 = 170*w; gv = v*(.80-max(dw, 0)*.0022); gt = gv*math.hypot(g2, 150)/150; ar = poly((0, my+150), (gt, my+150), (gt+g2, my), (gt, my-150), (0, my-150), (g2, my)); g3 = U(ar, T(ar, e=gt+40+52*w)); gb = g3.bounds
         for ch, p in (("\u203a", ar), ("\u2039", flipx(ar, (g2+gt)/2)), ("\u00bb", g3), ("\u00ab", flipx(g3, (gb[0]+gb[2])/2))): add(ch, p, 40, 40)
         star = U(*[T(rect(-qv*.44, 0, qv*.44, 168), math.cos(a), math.sin(a), -math.sin(a), math.cos(a)) for a in [i*2*math.pi/5 for i in range(5)]]); add("*", T(star, f=c-160), 40, 40)
-        cn("#", U(diag(nw*.22, 0, nw*.38, c, v*.80), diag(nw*.62, 0, nw*.78, c, v*.80), rect(0, c*.31-h*.42, nw-8, c*.31+h*.42), rect(8, c*.69-h*.42, nw, c*.69+h*.42))); cn("$", U(s.ess(nw, c, v*.99, h*.96, OC, .115), rect(nw/2-v*.38, c-20, nw/2+v*.38, c+92), rect(nw/2-v*.38, -92, nw/2+v*.38, 20)))
+        cn("#", U(diag(nw*.22, 0, nw*.38, c, v*.80), diag(nw*.62, 0, nw*.78, c, v*.80), rect(0, c*.31-h*.42, nw-8, c*.31+h*.42), rect(8, c*.69-h*.42, nw, c*.69+h*.42))); cn("$", U(s.ess(nw, c, v*.99, h*.96, OC, .148), rect(nw/2-v*.38, c-20, nw/2+v*.38, c+92), rect(nw/2-v*.38, -92, nw/2+v*.38, 20)))
         vp = v*(.86-max(dw, 0)*.0034); pr = max(262*w+dw*.5, 2*vp+44+40*w); rg = ring(0, 0, pr, c*.47, vp, h*(.84-max(dw, 0)*.0018), k); PW = 2*pr+206*w; add("%", U(T(rg, f=c*.53+6), T(rg, e=PW-pr, f=-6), diag(PW*.27, 0, PW*.73, c, v*(.82-max(dw, 0)*.002))), 40, 40)
         gd = max(dw, 0); x0, xl, xh, yA, yl = 612*w-31, v*.5+92*w-gd*.25, 408*w+gd*.35, c*.50, c*.785; ts = (x0-xl)/(yA+(yl-yA)/1.7)
         add("&", stroke([(x0, 0, -ts, 1), (x0-ts*yA, yA, -ts, 1), (xl, yl, 0, 1), ((xl+xh)/2, c+OC-h/2, 1, 0), (xh, c*.795, 0, -1), (262*w, c*.520, -1.48*w, -1), (v*.5, c*.225, 0, -1), (222*w+gd*.3, -OC+h/2, 1, 0), (552*w+gd*.3, c*.42, .10, 1)], v, h, .58, cut0=0, cut1=0), s.sr, 14)

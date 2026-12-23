@@ -56,6 +56,11 @@ VIBE42_FONT_DIR=fonts/webfonts .venv/bin/python sources/check.py             # o
 
 [SIL Open Font License 1.1](OFL.txt). You may use the fonts commercially, modify them and redistribute them. The fonts may not be sold on their own.
 
-"Vibe42", "Vibe42 Sans" and "Vibe42 Mono" are Reserved Font Names. Modified versions must use a different name.
+"Vibe42", "Vibe42 Sans" and "Vibe42 Mono" are Reserved Font Names:
+
+- You may keep the name if you only subset the fonts or convert them to another format, and the remaining glyphs are unchanged.
+- Every other modified version must use a different name.
+
+The full wording is in [`RESERVED-FONT-NAMES.txt`](RESERVED-FONT-NAMES.txt).
 
 The icons in Vibe42 Mono Nerd Font come from [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts). Their sources and licenses are listed in [`sources/icon-licenses.txt`](sources/icon-licenses.txt).

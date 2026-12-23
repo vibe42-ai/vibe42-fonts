@@ -24,7 +24,7 @@ https://fonts.vibe42.ai
 
 %s
 SIL Open Font License 1.1, see OFL.txt. Free for personal and commercial use; the fonts may not be sold on their own.
-Modified versions must be renamed: Vibe42, Vibe42 Sans and Vibe42 Mono are reserved font names.
+Vibe42, Vibe42 Sans and Vibe42 Mono are reserved font names. Modified versions must be renamed, unless they were only subset or converted to another format. See RESERVED-FONT-NAMES.txt.
 Source: https://github.com/vibe42-ai/vibe42-fonts
 """
 NOTES = {
@@ -133,7 +133,7 @@ def variable(job):
 
 def pack(path, kind, files, args=()):
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for name, data in [("README.txt", (README % (B.VERSION, NOTES[kind] % args)).encode()), ("OFL.txt", open(os.path.join(HERE, "OFL.txt"), "rb").read()), *files]:
+        for name, data in [("README.txt", (README % (B.VERSION, NOTES[kind] % args)).encode()), *[(n, open(os.path.join(HERE, n), "rb").read()) for n in ("OFL.txt", "RESERVED-FONT-NAMES.txt")], *files]:
             info = zipfile.ZipInfo(f"Vibe42-{kind}/{name}", (2026, 1, 1, 0, 0, 0)); info.compress_type = zipfile.ZIP_DEFLATED; info.external_attr = 0o644 << 16; z.writestr(info, data)
 
 if __name__ == "__main__":

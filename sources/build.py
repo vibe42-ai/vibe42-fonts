@@ -17,7 +17,7 @@ from glyphs import ASC, CAP, DESC, DOT, XH, Master, U, bez, polygons, rect, reve
 
 # 行高数据：不低于苹方 1060/340、雅黑 1058/262、正黑 1076/254，并在 Chrome 取整后让中英混排整体居中
 LINE_ASC, LINE_DESC = 1078, 340
-VERSION = "1.102"
+VERSION = "1.103"
 COPYRIGHT = 'Copyright 2026 The Vibe42 Fonts Project Authors (https://github.com/vibe42-ai/vibe42-fonts), with Reserved Font Names "Vibe42", "Vibe42 Sans" and "Vibe42 Mono".'
 LICENSE = "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org"
 STEMS = {300: 62, 400: 84, 450: 94, 500: 105, 600: 124, 700: 148}
