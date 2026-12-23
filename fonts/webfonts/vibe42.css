@@ -1,0 +1,4 @@
+@font-face { font-family: "Vibe42 Sans"; font-style: normal; font-weight: 300 700; font-stretch: 75% 100%; font-display: swap; src: url("Vibe42Sans-Variable.woff2") format("woff2"); }
+@font-face { font-family: "Vibe42 Sans"; font-style: italic; font-weight: 300 700; font-stretch: 75% 100%; font-display: swap; src: url("Vibe42Sans-Italic-Variable.woff2") format("woff2"); }
+@font-face { font-family: "Vibe42 Mono"; font-style: normal; font-weight: 300 700; font-display: swap; src: url("Vibe42Mono-Variable.woff2") format("woff2"); }
+@font-face { font-family: "Vibe42 Mono"; font-style: italic; font-weight: 300 700; font-display: swap; src: url("Vibe42Mono-Italic-Variable.woff2") format("woff2"); }
