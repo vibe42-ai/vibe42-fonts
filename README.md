@@ -9,11 +9,13 @@ Latin fonts matched to CJK typesetting, adapted for mixing with major Chinese, J
 | Family | Styles | Axes |
 |---|---|---|
 | Vibe42 Sans | Upright, Italic | `wght` 300–700, `wdth` 75–100 |
+| Vibe42 Sans Rounded | Upright, Italic | `wght` 300–700, `wdth` 75–100 |
 | Vibe42 Mono | Upright, Italic | `wght` 300–700 |
 | Vibe42 Mono Nerd Font | Upright, Italic | `wght` 300–700, with Nerd Fonts icons |
 
-- Both can be set at the same font size as the CJK text around them.
+- All of them can be set at the same font size as the CJK text around them.
 - Both axes are continuous. Static fonts are included for apps without variable font support.
+- Sans Rounded has the same advance widths, kerning and line height as Sans, so the two can be swapped without reflowing text.
 - Italics keep the advance widths and kerning of the upright.
 - Sans has tabular figures (`tnum`). Mono has box-drawing lines and block elements.
 - English and Western European languages are supported.
@@ -24,7 +26,7 @@ Latin fonts matched to CJK typesetting, adapted for mixing with major Chinese, J
 |---|---|
 | `fonts/variable` | Variable TTF |
 | `fonts/webfonts` | Variable WOFF2 and `vibe42.css` |
-| `fonts/otf`, `fonts/ttf` | 48 static fonts in each format |
+| `fonts/otf`, `fonts/ttf` | 84 static fonts in each format |
 | `sources` | Python sources |
 
 Vibe42 Mono Nerd Font is only in the [release downloads](https://github.com/vibe42-ai/vibe42-fonts/releases/latest).

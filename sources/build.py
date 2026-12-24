@@ -1,5 +1,5 @@
 """Vibe42 字体家族的打包：字距、像素对齐、可变轴和命名。字形在 glyphs.py（Sans）和 mono.py（Mono）。
-用法: build.py [输出目录]，一次生成四个文件：Sans、Sans 斜体、Mono、Mono 斜体。"""
+用法: build.py [输出目录]，一次生成六个文件：Sans、Sans Rounded、Mono，各有正体和斜体。"""
 import os, sys, unicodedata
 import numpy as np
 from fontTools import agl
@@ -12,12 +12,12 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import newTable
 from fontTools.ttLib.tables import ttProgram
 from fontTools.varLib import build as build_variable
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import mono, optical
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import mono, optical, rounded
 from glyphs import ASC, CAP, DESC, DOT, XH, Master, U, bez, polygons, rect, reverse, signed_area, slanted
 
 # 行高数据：不低于苹方 1060/340、雅黑 1058/262、正黑 1076/254，并在 Chrome 取整后让中英混排整体居中
 LINE_ASC, LINE_DESC = 1078, 340
-VERSION = "1.103"
+VERSION = "1.104"
 COPYRIGHT = 'Copyright 2026 The Vibe42 Fonts Project Authors (https://github.com/vibe42-ai/vibe42-fonts), with Reserved Font Names "Vibe42", "Vibe42 Sans" and "Vibe42 Mono".'
 LICENSE = "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org"
 STEMS = {300: 62, 400: 84, 450: 94, 500: 105, 600: 124, 700: 148}
@@ -173,26 +173,29 @@ UPRIGHT = set("+=\u2212\u00d7<>~^_*#\u2190\u2191\u2192\u2193\u2022\u00b7\u00b0\u
 FACES = {
     "Vibe42Sans-Variable": dict(family="Vibe42 Sans", ps="Vibe42Sans", italic=False, fixed=False, line=(LINE_ASC, LINE_DESC)),
     "Vibe42Sans-Italic-Variable": dict(family="Vibe42 Sans", ps="Vibe42Sans", italic=True, fixed=False, line=(LINE_ASC, LINE_DESC)),
+    "Vibe42SansRounded-Variable": dict(family="Vibe42 Sans Rounded", ps="Vibe42SansRounded", italic=False, fixed=False, round=True, line=(LINE_ASC, LINE_DESC)),
+    "Vibe42SansRounded-Italic-Variable": dict(family="Vibe42 Sans Rounded", ps="Vibe42SansRounded", italic=True, fixed=False, round=True, line=(LINE_ASC, LINE_DESC)),
     "Vibe42Mono-Variable": dict(family="Vibe42 Mono", ps="Vibe42Mono", italic=False, fixed=True, line=mono.LINE),
     "Vibe42Mono-Italic-Variable": dict(family="Vibe42 Mono", ps="Vibe42Mono", italic=True, fixed=True, line=mono.LINE),
 }
-def masters(fixed):
-    stems = mono.STEMS if fixed else STEMS; locs = [(wd, st) for wd in ((100,) if fixed else WIDTH_NAMES) for st in (stems[300], stems[400], stems[700])]
-    return stems, locs, [mono.Mono(st) if fixed else Master(wd, st) for wd, st in locs]
+def masters(face):
+    fixed = face["fixed"]; stems = mono.STEMS if fixed else STEMS; locs = [(wd, st) for wd in ((100,) if fixed else WIDTH_NAMES) for st in (stems[300], stems[400], stems[700])]
+    return stems, locs, rounded.place([rounded.Soft(wd, st) for wd, st in locs]) if face.get("round") else [mono.Mono(st) if fixed else Master(wd, st) for wd, st in locs]
 def notdef(): return U(rect(60, 0, 440, CAP), rect(110, 50, 390, CAP-50).hole())
-def outlines(ch, ms, italic):
+def outlines(ch, ms, face):
+    if face.get("round") and not face["italic"]: return [m.done[ch][0] for m in ms]
     shapes = [m.g[ch][0] for m in ms]
-    if not italic or ch in UPRIGHT or (len(ch) == 1 and 0x2500 <= ord(ch) < 0x25a0): return shapes
-    k = .75 if ch in "@%" else 1; return [slanted(p, m.v*k, m.h*k, ANGLE) for p, m in zip(shapes, ms)]
+    if face["italic"] and ch not in UPRIGHT and not (len(ch) == 1 and 0x2500 <= ord(ch) < 0x25a0): k = .75 if ch in "@%" else 1; shapes = [slanted(p, m.v*k, m.h*k, ANGLE) for p, m in zip(shapes, ms)]
+    return rounded.soften(shapes, [m.v for m in ms], ch) if face.get("round") else shapes
 
 def build(face="Vibe42Sans-Variable"):
-    face = FACES[face]; fixed, italic = face["fixed"], face["italic"]; stems, locs, ms = masters(fixed); chars = list(ms[0].g); glyphs = [{} for _ in ms]; metrics = [{} for _ in ms]
+    face = FACES[face]; fixed, italic = face["fixed"], face["italic"]; stems, locs, ms = masters(face); chars = list(ms[0].g); glyphs = [{} for _ in ms]; metrics = [{} for _ in ms]
     for i, g in enumerate(compatible_glyphs([notdef()]*len(ms), ".notdef")): glyphs[i][".notdef"] = g; metrics[i][".notdef"] = mono.CELL if fixed else 500
     for ch in chars:
-        for i, g in enumerate(compatible_glyphs(outlines(ch, ms, italic), gname(ch))): glyphs[i][gname(ch)] = g; metrics[i][gname(ch)] = ms[i].g[ch][1]
+        for i, g in enumerate(compatible_glyphs(outlines(ch, ms, face), gname(ch))): glyphs[i][gname(ch)] = g; metrics[i][gname(ch)] = ms[i].g[ch][1]
     ds = DesignSpaceDocument(); ds.addAxis(AxisDescriptor(tag="wght", name="Weight", minimum=300, default=400, maximum=700, map=[(a, b) for a, b in stems.items()]))
     if not fixed: ds.addAxis(AxisDescriptor(tag="wdth", name="Width", minimum=75, default=100, maximum=100))
-    place = lambda wd, st: dict(Weight=st) if fixed else dict(Weight=st, Width=wd); feats = [None]*len(ms) if fixed else kerning(ms); widths = {100: "Normal"} if fixed else WIDTH_NAMES
+    place = lambda wd, st: dict(Weight=st) if fixed else dict(Weight=st, Width=wd); feats = [None]*len(ms) if fixed else kerning([m.plain for m in ms] if face.get("round") else ms); widths = {100: "Normal"} if fixed else WIDTH_NAMES
     for i, (wd, st) in enumerate(locs): ds.addSource(SourceDescriptor(name=f"m{i}", font=assemble(glyphs[i], metrics[i], chars, feats[i], face), location=place(wd, st)))
     for wd, wn in widths.items():
         for wt, n in WEIGHT_NAMES.items(): st = " ".join(x for x in ("" if wd == 100 else wn, "" if n == "Regular" and (wd != 100 or italic) else n, "Italic" if italic else "") if x); ds.addInstance(InstanceDescriptor(familyName=face["family"], styleName=st, postScriptFontName=face["ps"]+"-"+st.replace(" ", ""), location=place(wd, stems[wt])))

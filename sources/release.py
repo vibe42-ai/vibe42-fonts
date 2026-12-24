@@ -1,6 +1,6 @@
 """对外下载的安装包：OTF、TTF、WOFF2、Nerd Font 四个 zip。用法: release.py <输出目录>
 静态字重先合并重叠轮廓再重做对齐；OTF 用原始三次曲线，不经过 TrueType 转换。需要 fonttools、skia-pathops、brotli、numpy、scipy、afdko、cffsubr。"""
-import io, json, os, subprocess, sys, tempfile, zipfile
+import functools, io, json, os, subprocess, sys, tempfile, zipfile
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import cffsubr, pathops
@@ -19,7 +19,7 @@ import build as B
 from glyphs import ASC, CAP, DESC, OV, XH, reverse, signed_area
 
 WIDTH_CLASS = {100: 5, 87.5: 4, 75: 3}
-README = """Vibe42 Sans / Vibe42 Mono  %s
+README = """Vibe42 Sans / Vibe42 Sans Rounded / Vibe42 Mono  %s
 https://fonts.vibe42.ai
 
 %s
@@ -35,6 +35,8 @@ NOTES = {
 }
 CSS = """@font-face { font-family: "Vibe42 Sans"; font-style: normal; font-weight: 300 700; font-stretch: 75% 100%; font-display: swap; src: url("Vibe42Sans-Variable.woff2") format("woff2"); }
 @font-face { font-family: "Vibe42 Sans"; font-style: italic; font-weight: 300 700; font-stretch: 75% 100%; font-display: swap; src: url("Vibe42Sans-Italic-Variable.woff2") format("woff2"); }
+@font-face { font-family: "Vibe42 Sans Rounded"; font-style: normal; font-weight: 300 700; font-stretch: 75% 100%; font-display: swap; src: url("Vibe42SansRounded-Variable.woff2") format("woff2"); }
+@font-face { font-family: "Vibe42 Sans Rounded"; font-style: italic; font-weight: 300 700; font-stretch: 75% 100%; font-display: swap; src: url("Vibe42SansRounded-Italic-Variable.woff2") format("woff2"); }
 @font-face { font-family: "Vibe42 Mono"; font-style: normal; font-weight: 300 700; font-display: swap; src: url("Vibe42Mono-Variable.woff2") format("woff2"); }
 @font-face { font-family: "Vibe42 Mono"; font-style: italic; font-weight: 300 700; font-display: swap; src: url("Vibe42Mono-Italic-Variable.woff2") format("woff2"); }
 """
@@ -89,9 +91,11 @@ def rename(font, face, wd, wt, style):
     o = font["OS/2"]; o.usWeightClass, o.usWidthClass = wt, WIDTH_CLASS[wd]; o.fsSelection = 0x80 | (0x20 if bold else 0) | (0x01 if f["italic"] else 0) | (0x40 if link == "Regular" else 0); font["head"].macStyle = int(bold) | (2 if f["italic"] else 0)
     return ps
 
+@functools.lru_cache(None)
+def family(face): return B.masters(B.FACES[face])
 def blend(face, wd, wt):
     """按母版线性插值出三次曲线，和可变字体的插值一致。"""
-    f = B.FACES[face]; stems, locs, ms = B.masters(f["fixed"]); s = stems[wt]; hat = lambda x, axis, k: float(np.interp(x, axis, [float(a == k) for a in axis]))
+    f = B.FACES[face]; stems, locs, ms = family(face); s = stems[wt]; hat = lambda x, axis, k: float(np.interp(x, axis, [float(a == k) for a in axis]))
     sx, wx = sorted({b for _, b in locs}), sorted({a for a, _ in locs}); mix = [(hat(s, sx, b)*(hat(wd, wx, a) if len(wx) > 1 else 1)) for a, b in locs]
     def one(shapes):
         lerp = lambda ps: tuple(sum(k*np.array(p, float) for k, p in zip(mix, ps))); out = pathops.Path(); pen = out.getPen(glyphSet=None)
@@ -100,10 +104,10 @@ def blend(face, wd, wt):
             for gs in zip(*[b for _, b in c]): pts = [lerp(q) for q in zip(*gs)]; pen.curveTo(*pts) if len(pts) == 3 else pen.lineTo(*pts)
             pen.closePath()
         out.simplify(fix_winding=True, keep_starting_points=False, clockwise=False); return out
-    return {".notdef": one([B.notdef()]*len(ms)), **{B.gname(ch): one(B.outlines(ch, ms, f["italic"])) for ch in ms[0].g}}
+    return {".notdef": one([B.notdef()]*len(ms)), **{B.gname(ch): one(B.outlines(ch, ms, f)) for ch in ms[0].g}}
 
 def to_otf(ttf, face, wd, wt, ps, path):
-    font = TTFont(io.BytesIO(ttf)); paths = blend(face, wd, wt); order = font.getGlyphOrder(); hmtx = font["hmtx"].metrics; stem = B.masters(B.FACES[face]["fixed"])[0][wt]; chars = {}
+    font = TTFont(io.BytesIO(ttf)); paths = blend(face, wd, wt); order = font.getGlyphOrder(); hmtx = font["hmtx"].metrics; stem = family(face)[0][wt]; chars = {}
     for n in order:
         pen = T2CharStringPen(hmtx[n][0], None); paths[n].draw(pen); chars[n] = pen.getCharString(); box = BoundsPen(None); paths[n].draw(box); hmtx[n] = (hmtx[n][0], round(box.bounds[0]) if box.bounds else 0)
     for t in ("glyf", "loca", "cvt ", "prep", "fpgm", "gasp"):
