@@ -54,7 +54,7 @@ def examine(font, ch, soft=False):
                 step = (dirs[(j+1) % N][0]-dirs[j % N][0]+180) % 360-180; run += (dirs[j % N][2]+dirs[(j+1) % N][2])/2
                 if run > 14: break
                 acc += step; j += 1
-            if abs(acc) > (100 if soft else 72 if it else 62 if ch in '@~' else 55): bad.append(('急弯', *dirs[(i+j)//2 % N][1], abs(acc))); break
+            if abs(acc) > ((100 if acc > 0 else 150) if soft else 72 if it else 62 if ch in '@~' else 55): bad.append(('急弯', *dirs[(i+j)//2 % N][1], abs(acc))); break     # 圆体里弧线接竖笔的凹弧是有意画的小弧
     b = p.bounds
     if ch in FIG and (b[1] < -13.5 or b[3] > 753.5): bad.append(('越界', b[0], b[3] if b[3] > 753 else b[1], b[3]))
     adv = font['hmtx'][n][0]; lean = 100 if font['post'].italicAngle else 4

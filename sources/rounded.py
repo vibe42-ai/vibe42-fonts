@@ -1,5 +1,5 @@
 """Vibe42 Sans Rounded：由 Sans 的轮廓推出圆体。先把每个字的重叠笔画合并成外轮廓，再按转角的性质处理：
-笔画端头收成整圆，外角倒圆，圆点画成正圆，内角保持原样。各母版的转角逐一对应，结果仍可插值。"""
+笔画端头收成整圆，外角倒圆，圆点画成正圆，弧线接竖笔的缺口换成一段凹弧。各母版的转角逐一对应，结果仍可插值。"""
 import math
 import numpy as np
 import pathops
@@ -13,6 +13,7 @@ DOT = 1.10                   # 圆点的直径，相对原来方点的边长
 FINE = {"®": .72, "™": .60, "©": .72}    # 小号字母的笔画比正文细，外角跟着减小
 MIDDLE = "vwxAVWXYÀÁÂÃÄÅÝŸ.,:;·•…!?¡¿‘’“”‚„"    # 按 Sans 的字面居中，其余的字左边对齐
 BALANCE = .25                # 两侧缩进不一样时，挪动差值的多少
+JOINT, CREVICE = .11, -125  # 弧线接竖笔处的凹弧半径，相对笔画粗细；转角比这更尖的缺口才换成凹弧
 KEEP = "_"                   # 下划线要能连成一条线
 
 class Soft(Master):
@@ -134,13 +135,17 @@ def nose(a, b, edge, grow):
     pa, ga, da = spread(a if len(a) == 2 else back(a), a[-1], -u0); pb, _, db = spread(b, b[0], w0); na = np.stack([ga[:, 1], -ga[:, 0]], 1)
     d = pb[None]-pa[:, None]; dot = np.einsum("ijk,ik->ij", d, na); r = np.where(dot > 1e-6, (d**2).sum(2)/np.maximum(2*dot, 1e-6), np.inf); k = r.argmin(1); r = r[np.arange(len(k)), k]; top = (pa+na*r[:, None])@out+r-level
     i = next(q for q in range(1, len(top)) if top[q] <= 0 < top[q-1]); f = top[i-1]/(top[i-1]-top[i]); mix = lambda v: v[i-1]+(v[i]-v[i-1])*f; size_ = float(mix(r)); return float(mix(da)), float(mix(db[k])), mix(pa)+mix(na)*size_, size_
-def graze(s, o, r):
-    """边太短、圆头放不下时，圆头直接和再往前的那条边相交：把 s 从起点往回延长，返回它与圆的交点和新的 s。"""
-    t = np.linspace(0, -.6, 241)[:, None]; p = (1-t)*s[0]+t*s[1] if len(s) == 2 else (1-t)**3*s[0]+3*(1-t)**2*t*s[1]+3*(1-t)*t*t*s[2]+t**3*s[3]; d = np.hypot(*(p-o).T)-r
-    i = next((q for q in range(1, len(d)) if d[q] <= 0 < d[q-1]), None)
-    if i is None: return None
-    t = float(t[i-1, 0]+(t[i, 0]-t[i-1, 0])*d[i-1]/(d[i-1]-d[i]))
-    return (s[0]+(s[1]-s[0])*t, s[1]) if len(s) == 2 else tuple(blossom(s, q) for q in ((t, t, t), (t, t, 1), (t, 1, 1), (1, 1, 1)))
+def trail(s, start):
+    """从 start 那头数起的一串点、指向空白一侧的法线和位置参数。"""
+    t = np.linspace(0, 1, 300); p = bez(s, t) if len(s) == 4 else s[0]+(s[1]-s[0])*t[:, None]; g = np.gradient(p, axis=0); g /= np.maximum(np.hypot(*g.T), 1e-9)[:, None]; n = np.stack([g[:, 1], -g[:, 0]], 1); d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
+    return (p, n, d) if start else (p[::-1], n[::-1], d[-1]-d[::-1])
+def valley(a, b, r):
+    """凹弧：与两条边都相切、半径为 r 的圆。a、b 是从缺口往外走的 (点, 法线, 位置)。返回两边切点的下标，放不下时为 None。"""
+    p, q = a[0]+a[1]*r, b[0]+b[1]*r; u, v = np.diff(p, axis=0), np.diff(q, axis=0); w = q[None, :-1]-p[:-1, None]; den = u[:, None, 0]*v[None, :, 1]-u[:, None, 1]*v[None, :, 0]
+    with np.errstate(divide="ignore", invalid="ignore"): x = (w[..., 0]*v[None, :, 1]-w[..., 1]*v[None, :, 0])/den; y = (w[..., 0]*u[:, None, 1]-w[..., 1]*u[:, None, 0])/den
+    hits = np.argwhere((x >= 0) & (x <= 1) & (y >= 0) & (y <= 1))
+    if not len(hits): return None
+    i, j = hits[np.argmin(hits.sum(1))]; return i+float(x[i, j]), j+float(y[i, j])
 
 def soften(shapes, stems, name):
     """shapes 与 stems 按母版排列；返回结构一致的圆体轮廓。"""
@@ -172,36 +177,53 @@ def round_contour(masters, stems, fine):
         elif total > 100 and np.mean([long[m][i]/sum(math.tan(math.radians(turn[m][q])/2) for q in (i, j))/stems[m] for m in M]) < TIGHT*fine: role[i], role[j] = ("cap", i), ("cap", i)
     for i in range(n):
         if convex[i] and i not in role: role[i] = ("corner", i)
+        elif phi[i] < CREVICE and not (line[i-1] and line[i]): role[i] = ("valley", i)
     return [emit(masters[m], turn[m], long[m], role, stems[m], fine) for m in M]
 def disc(c):
     p = np.array([s[0] for s in c]); o = p.mean(0); r = math.sqrt(math.dist(p[0], p[1])*math.dist(p[1], p[2]))/2*DOT; o[1] += r*(1-1/DOT)*(1.5 if o[1] > XH else 0); k = .5523*r; at = lambda x, y: tuple(o+(x, y))
     return at(r, 0), [(at(r, k), at(k, r), at(0, r)), (at(-k, r), at(-r, k), at(-r, 0)), (at(-r, -k), at(-k, -r), at(0, -r)), (at(k, -r), at(r, -k), at(r, 0))]
 def emit(c, turn, long, role, stem, fine):
-    """before、after：每个转角在前一条、后一条边上占的长度。ends：端头圆弧的两个切点和切向。"""
-    n = len(c); c = list(c); before, after = np.zeros(n), np.zeros(n); R = CORNER*stem*fine; ends = {}
+    """before、after：每个转角在前一条、后一条边上占的长度。ends：端头圆弧的两个切点和切向。dips：凹弧两头的点和切向。"""
+    n = len(c); c = list(c); before, after = np.zeros(n), np.zeros(n); R = CORNER*stem*fine; ends, dips, caps = {}, {}, {}
     for i, (kind, e) in role.items():
         if kind == "corner": before[i] = after[i] = R*math.tan(math.radians(turn[i])/2)
-        elif i == e: ends[i] = [None, None]
-    for i, end in ends.items():
-        j = (i+1) % n; r = long[i]/sum(math.tan(math.radians(turn[q])/2) for q in (i, j)); *t, o, r = nose(c[i-1], c[j], unit(c[i][1]-c[i][0]), min(r*REACH, LIMIT)); push = 0
-        for k, near, far, turned in ((0, (i-1) % n, (i-2) % n, back), (1, j, (j+1) % n, tuple)):
-            if t[k] <= size(c[near])-1: continue
-            hit = graze(turned(c[far]), o, r)
-            if hit is None: push = max(push, t[k]-size(c[near])+1); continue
-            q = hit[0]; c[far], c[near], t[k] = turned(hit), (q, q), 0; end[k] = q, unit(np.array((o[1]-q[1], q[0]-o[0])))
-        before[i], after[j] = (0 if e else x-push for e, x in zip(end, t))
+        elif kind == "cap" and i == e: ends[i] = [None, None]
+    for i in ends:
+        j = (i+1) % n; r = long[i]/sum(math.tan(math.radians(turn[q])/2) for q in (i, j)); ta, tb, o, r = nose(c[i-1], c[j], unit(c[i][1]-c[i][0]), min(r*REACH, LIMIT)); caps[(i-1) % n, 1] = i, 0, ta, o, r; caps[j, 0] = i, 1, tb, o, r
+        push = max([0]+[t-size(c[near])+1 for t, near, far in ((ta, (i-1) % n, (i-1) % n), (tb, j, (j+1) % n)) if role.get(far, ("",))[0] != "valley"]); before[i], after[j] = ta-push, tb-push     # 边太短时圆头整个往外挪；那头是凹弧就由凹弧直接接上圆头
+    def side(k, start):
+        """缺口一侧的边：直边走到端头就接上圆头的弧。"""
+        p, m, d = trail(c[k], start); cap = caps.get((k, int(start)))
+        if cap is None: return p, m, d, None
+        i, w, t, o, r = cap; room = size(c[k])-t; keep = d <= room; f = p[-1]+unit(p[0]-p[-1])*t if len(c[k]) == 2 else p[min(int(np.searchsorted(d, room)), len(p)-1)]
+        z = math.atan2(*(f-o)[::-1])+np.linspace(0, math.pi/2, 160)*(1 if start else -1); u = np.stack([np.cos(z), np.sin(z)], 1); return np.vstack([p[keep], o+u*r]), np.vstack([m[keep], u]), np.concatenate([d[keep], np.full(160, np.inf)]), cap
+    for i in [q for q, (kind, _) in role.items() if kind == "valley"]:
+        a, b = side((i-1) % n, False), side(i, True); hit = None; r = stem*fine*JOINT
+        while hit is None and r > 1: hit = valley(a, b, r); r *= 1 if hit else .8
+        if hit is None: continue
+        pick = []
+        for (p, m, d, cap), x, way, seat in ((a, hit[0], 1, before), (b, hit[1], -1, after)):
+            k = min(int(x), len(p)-2); f = x-k; q = p[k]+(p[k+1]-p[k])*f; w = unit(m[k]+(m[k+1]-m[k])*f); w = np.array((-w[1], w[0])); near = (i-1) % n if way == 1 else i
+            if np.isinf(d[k+1]):                         # 切点落在圆头上：直边缩成一点，圆头从这里开始
+                e = cap[0]; ends[e][cap[1]] = q, w; c[near] = (q,)*len(c[near])
+                if cap[1] == 0: before[e] = 0
+                else: after[(e+1) % n] = 0
+            else: seat[i] = d[k]+(d[k+1]-d[k])*f
+            pick.append((q, w))
+        dips[i] = pick
     for i in set(range(n))-set(ends):                   # 一条边放不下两头的圆角时按比例缩小
         j = (i+1) % n; need = after[i]+before[j]
         if need > long[i]-.5 > 0:
             k = (long[i]-.5)/need
-            for q, side in ((i, after), (j, before)):
-                if role.get(q, ("",))[0] == "corner": side[q] *= k
+            for q, seat in ((i, after), (j, before)):
+                if role.get(q, ("",))[0] == "corner": seat[q] *= k
     kept = {i: cut(c[i], after[i], before[(i+1) % n]) for i in range(n) if i not in ends}; segs = []
     leave = lambda i: (kept[i][-1], tail(c[i]) if len(c[i]) == 2 or tail(kept[i]) is None else tail(kept[i])); enter = lambda i: (kept[i][0], head(c[i]) if len(c[i]) == 2 or head(kept[i]) is None else head(kept[i]))
     for i in range(n):
-        if i in ends: segs += halves(*(ends[i][0] or leave((i-1) % n)), *(ends[i][1] or enter((i+1) % n)))
-        else:
-            if role.get(i, ("",))[0] == "corner": segs.append(bend(*leave((i-1) % n), *enter(i)))
-            segs.append(tuple(kept[i][1:]))
+        if i in ends: segs += halves(*(ends[i][0] or leave((i-1) % n)), *(ends[i][1] or enter((i+1) % n))); continue
+        kind = role.get(i, ("",))[0]
+        if kind == "corner": segs.append(bend(*leave((i-1) % n), *enter(i)))
+        elif kind == "valley": segs.append(bend(*dips[i][0], *dips[i][1]) if i in dips else (kept[i][0],)*3)
+        segs.append(tuple(kept[i][1:]))
     curved = [len(g) == 3 for g in segs]; first = next((k for k in range(len(segs)) if curved[k] and curved[k-1]), 0)     # 从两段弧之间起笔，首尾不会有重合的点
     return tuple(map(float, segs[first-1][-1])), [tuple(tuple(map(float, p)) for p in g) for g in segs[first:]+segs[:first]]

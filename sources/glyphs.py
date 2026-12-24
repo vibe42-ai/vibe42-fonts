@@ -11,6 +11,7 @@ WIDTHS = {
     87.5: dict(ws=.823, vf=.975, vb=.92, ng=-1.08, wg=.0015, sp=(-7, -5), kvo=.045, k=.595),
     75: dict(ws=.681, vf=.945, vb=.835, ng=-1.44, wg=.0026, sp=(-15, -11), kvo=.09, k=.585),
 }
+FLOW, ARCH, HOLLOW = 1.52, .50, (.90, .73, .83)     # 圆体的弧线：外圈的横向半径（相对弧顶到竖笔的距离）；弧顶在内圈的位置；内圈靠竖笔一侧的高度（相对 o 的内圈）和两个方向的方度
 KVO, TIP = 0., 1.        # TIP：圆体里弧线端头的粗细系数
 
 def unit(v): v = np.array(v, float); return v/np.hypot(*v)
@@ -129,18 +130,23 @@ class Master:
     def spread(s, regular, bold):
         """圆体的斜笔和弧线倒圆后两侧会缩进，字面放宽一些补回来，字宽不用变。"""
         return s.soft*(regular+(bold-regular)*min(max(s.dw, 0)/64, 1))*min(max((s.P["ws"]-.36)/.61, 0), 1)*min(s.v/84, 1)
-    # 圆体里弧线接竖笔：内圈圆滑地贴进竖笔，外侧缺口浅一些
-    def sink(s, h): return min(XH*(.300+.10*(1-min(s.ws, 1))), (XH/2+OV-h)*.90)
-    def ease(s, xm, xl, y, up, d=None):
-        """从弧顶 (xm, y) 到竖笔里 (xl-14) 的外侧弧线，落差 d。"""
-        d = d or s.notch(); w = xm-xl+14; return (xm-.40*w, y), (xl-14+.25*w, y-up*.36*d), (xl-14, y-up*d)
-    def shoulder(s, xm, xl, y, up, d=None): return [s.ease(xm, xl, y, up, d), (xl-14, y-up*.46*XH), (xl, y-up*.46*XH)]
-    def notch(s): return XH*(.132+max(s.dw, 0)*.00066)
-    def arch(s, xl, xr, top, v, h, dip=None):
+    # 圆体里弧线接竖笔：外圈就是 o 的弧线，从内圈正上方的弧顶一直走进竖笔；内圈左右对称，靠竖笔的一侧略方，接缝不积墨
+    def ease(s, xm, xl, y, up, tuck=14):
+        """从弧顶 (xm, y) 到竖笔里 (xl-tuck) 的外侧弧线：取四分之一个 o 的前一段。"""
+        a, b, k = (xm-xl)*FLOW, XH/2+OV, s.k+.012; q = [np.array(e, float) for e in ((xm, y), (xm-k*a, y), (xm-a, y-up*b*(1-k)), (xm-a, y-up*b))]; lo, hi = 0., 1.
+        for _ in range(40): t = (lo+hi)/2; lo, hi = (t, hi) if bez(q, [t])[0, 0] > xl-tuck else (lo, t)
+        out = []
+        while q: out.append(q[0]); q = [m+(n-m)*t for m, n in zip(q, q[1:])]
+        return tuple(map(tuple, out[1:]))
+    def shoulder(s, xm, xl, y, up, tuck=14): return [s.ease(xm, xl, y, up, tuck), (xl-tuck, y-up*.60*XH), (xl, y-up*.60*XH)]
+    def under(s, xi, xl, y, up, h):
+        """内圈：从弧顶 (xi, y-h) 贴到竖笔边上，返回两个控制点和终点。"""
+        q = (XH/2+OV-h)*HOLLOW[0]; b = xi-xl; return (xi-HOLLOW[1]*b, y-up*h), (xl, y-up*(h+q*(1-HOLLOW[2]))), (xl, y-up*(h+q))
+    def arch(s, xl, xr, top, v, h, tuck=14):
         k = .60; ry = .3035*XH; ri = max(ry-h, .145*XH); xm = xl+(xr-xl)*.5865; xi = min(xm-v*.06, xl+(xr-v-xl)*.68); a, b = xm-xl, xi-xl
         if s.soft:
-            q = s.sink(h); ry = .385*XH; ri = max(ry-h*.86, .17*XH); xm = xl+(xr-xl)*.545; xi = xl+(xr-v-xl)*.52; b = xi-xl; return contour((xr, 0), (xr, top-ry), ((xr, top-ry+k*ry), (xm+k*(xr-xm), top), (xm, top)), *s.shoulder(xm, xl, top, 1, dip), (xl, top-h-q),
-                ((xl, top-h-q+k*q), (xi-k*b, top-h), (xi, top-h)), ((xi+k*(xr-v-xi), top-h), (xr-v, top-h-ri+k*ri), (xr-v, top-h-ri)), (xr-v, 0))
+            ry = .385*XH; ri = max(ry-h, .17*XH); xi = xl+(xr-v-xl)*(ARCH+.02); xm = xi+max(s.dw, 0)*.38; c1, c2, end = s.under(xi, xl, top, 1, h)
+            return contour((xr, 0), (xr, top-ry), ((xr, top-ry+k*ry), (xm+k*(xr-xm), top), (xm, top)), *s.shoulder(xm, xl, top, 1, tuck), end, (c2, c1, (xi, top-h)), ((xi+k*(xr-v-xi), top-h), (xr-v, top-h-ri+k*ri), (xr-v, top-h-ri)), (xr-v, 0))
         return contour((xr, 0), (xr, top-ry), ((xr, top-ry+k*ry), (xm+k*(xr-xm), top), (xm, top)), ((xm-.46*a, top), (xl+.24*a, top-.055*XH), (xl-14, top-.235*XH)), (xl-14, top-.46*XH), (xl, top-.46*XH), (xl, top-h-.185*XH),
             ((xl+.22*b, top-h-.075*XH), (xi-.42*b, top-h), (xi, top-h)), ((xi+k*(xr-v-xi), top-h), (xr-v, top-h-ri+k*ri), (xr-v, top-h-ri)), (xr-v, 0))
     def bowl(s, xs, xr, top, bot, v, h):
@@ -148,9 +154,9 @@ class Master:
         out = contour((xr, yc), ((xr, yc+kv*ry), (xm+k*(xr-xm), top), (xm, top)), ((xm-.46*a, top), (xs+.24*a, top-e1), (xs-14, top-J)), (xs-14, bot+J), ((xs+.24*a, bot+e1), (xm-.46*a, bot), (xm, bot)), ((xm+k*(xr-xm), bot), (xr, yc-kv*ry), (xr, yc)))
         inn = contour((xo, yc), ((xo, yc+kv*r2), (xi+k*(xo-xi), top-h), (xi, top-h)), ((xi-.42*b, top-h), (xs+.22*b, top-h-e2), (xs, top-h-Q)), (xs, bot+h+Q), ((xs+.22*b, bot+h+e2), (xi-.42*b, bot+h), (xi, bot+h)), ((xi+k*(xo-xi), bot+h), (xo, yc-kv*r2), (xo, yc)))
         if s.soft:
-            q = s.sink(h); J = s.notch(); xi = xs+(xo-xs)*.515; b = xi-xs
-            out = contour((xr, yc), ((xr, yc+kv*ry), (xm+k*(xr-xm), top), (xm, top)), s.ease(xm, xs, top, 1), (xs-14, bot+J), (*s.ease(xm, xs, bot, -1)[1::-1], (xm, bot)), ((xm+k*(xr-xm), bot), (xr, yc-kv*ry), (xr, yc)))
-            inn = contour((xo, yc), ((xo, yc+kv*r2), (xi+k*(xo-xi), top-h), (xi, top-h)), ((xi-k*b, top-h), (xs, top-h-q+k*q), (xs, top-h-q)), (xs, bot+h+q), ((xs, bot+h+q-k*q), (xi-k*b, bot+h), (xi, bot+h)), ((xi+k*(xo-xi), bot+h), (xo, yc-kv*r2), (xo, yc)))
+            xm = xi = xs+(xo-xs)*ARCH; t1, t2, te = s.under(xi, xs, top, 1, h); b1, b2, be = s.under(xi, xs, bot, -1, h); low = s.ease(xm, xs, bot, -1)
+            out = contour((xr, yc), ((xr, yc+kv*ry), (xm+k*(xr-xm), top), (xm, top)), s.ease(xm, xs, top, 1), low[2], (low[1], low[0], (xm, bot)), ((xm+k*(xr-xm), bot), (xr, yc-kv*ry), (xr, yc)))
+            inn = contour((xo, yc), ((xo, yc+kv*r2), (xi+k*(xo-xi), top-h), (xi, top-h)), (t1, t2, te), be, (b2, b1, (xi, bot+h)), ((xi+k*(xo-xi), bot+h), (xo, yc-kv*r2), (xo, yc)))
         return U(out, inn.hole())
     def dbowl(s, x0, y0, x1, y1, v, h):
         k = s.k; kv = min(k+KVO, .8); r = min((y1-y0)/2, (x1-x0)*.62)*.985; xc = x1-r; yc = (y0+y1)/2; ys = (y1-y0)/2-r
@@ -179,9 +185,9 @@ class Master:
             r = min(max(arm(n)+4+more-h*.5, 12), 36); return v/2+r, h/2+r, arm(n)+4+more
         base, tail = h/2, DESC+h/2
         bd = max(dw, 0); hn = h*(1+bd*.0008); n = 2*v+262*w+dw*s.P["ng"]; N = U(stem(XH), s.arch(v, n, top, v, hn)); add("n", N, ss, ss-4); add("h", U(stem(ASC), s.arch(v, n, top, v, hn)), ss, ss-4); add("u", rot(N, n/2, XH/2), ss-4, ss)
-        mw = 2*v+224*w+dw*s.P["ng"]; add("m", U(stem(XH), s.arch(v, mw, top, v*.97, hn), T(s.arch(v, mw, top, v*.97, hn, (.21+bd*.0005)*XH), e=mw-v)), ss, ss-4)
+        mw = 2*v+224*w+dw*s.P["ng"]; add("m", U(stem(XH), s.arch(v, mw, top, v*.97, hn), T(s.arch(v, mw, top, v*.97, hn, v*.80), e=mw-v)), ss, ss-4)
         rr = v+184*w+dw*.2-s.soft*(4+bd*.08); hr = h*1.05; a, b = rr-v, rr-v; arm_r = contour((rr, top-hr), (rr, top), ((rr-.46*a, top), (v+.24*a, top-.055*XH), (v-14, top-.235*XH)), (v-14, top-.46*XH), (v, top-.46*XH), (v, top-hr-.185*XH), ((v+.22*b, top-hr-.075*XH), (rr-.42*b, top-hr), (rr, top-hr)))
-        if s.soft: q = s.sink(hr); arm_r = contour((rr, top-hr), (rr, top), *s.shoulder(rr, v, top, 1), (v, top-hr-q), ((v, top-hr-q+.6*q), (rr-.5*b, top-hr), (rr, top-hr)))
+        if s.soft: c1, c2, end = s.under(rr, v, top, 1, hr); arm_r = contour((rr, top-hr), (rr, top), *s.shoulder(rr, v, top, 1), end, (c2, c1, (rr, top-hr)))
         add("r", U(stem(XH), arm_r), ss, 14)
         ob = 500*w*rd+dw*.75; add("o", ring(0, bot, ob, top, v, h, k), sr, sr); bw = 494*w*rd+dw*.8; bt = bd*s.thin; B = s.bowl(v, bw, top, bot, v*(1-bt*.0008), h*(1+bd*.0001))
         add("b", U(stem(ASC), B), ss, sr); add("p", U(stem(XH, DESC), B), ss, sr); add("q", flipx(U(stem(XH, DESC), B), bw/2), sr, ss); add("d", flipx(U(stem(ASC), B), bw/2), sr, ss)
